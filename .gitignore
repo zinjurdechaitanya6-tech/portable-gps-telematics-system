@@ -1,0 +1,25 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+
+# macOS & IDE
+.DS_Store
+**/.DS_Store
+.vscode/
+.idea/
+
+# Local scratch / unrelated folders
+untitled folder/

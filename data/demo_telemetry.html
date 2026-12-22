@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Offline Vehicle Route Report — VEH-001</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 24px; color: #0f172a; background: #f8fafc; }
+    .container { max-width: 960px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 24px; }
+    h1 { margin: 0 0 6px 0; font-size: 22px; }
+    .subtitle { color: #475569; margin: 0 0 16px 0; font-size: 14px; }
+    .fleet-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; padding: 10px 12px; background: #f1f5f9; border-radius: 8px; }
+    .fleet-bar label { font-size: 13px; font-weight: 600; color: #334155; }
+    .fleet-bar select { padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; background: #ffffff; min-width: 180px; }
+    .fleet-count { font-size: 12px; color: #475569; margin-left: auto; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .card { background: #f1f5f9; border-radius: 8px; padding: 12px; }
+    .card-label { font-size: 12px; color: #475569; text-transform: uppercase; letter-spacing: 0.04em; }
+    .card-value { font-size: 16px; font-weight: 600; margin-top: 4px; }
+    .svg-wrap { border: 1px solid #cbd5e1; border-radius: 8px; background: #ffffff; overflow: hidden; margin-bottom: 20px; }
+    .legend { display: flex; gap: 18px; font-size: 13px; color: #334155; margin: 8px 0 18px 0; flex-wrap: wrap; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e2e8f0; }
+    th { background: #f8fafc; color: #334155; font-weight: 600; }
+    .badge { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .badge-unlocked { background: #dcfce7; color: #166534; }
+    .badge-locked { background: #fee2e2; color: #991b1b; }
+    .playback-panel { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; margin-bottom: 18px; }
+    .playback-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .playback-controls button { background: #2563eb; color: #ffffff; border: none; border-radius: 6px; padding: 6px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .playback-controls button.secondary { background: #475569; }
+    .playback-controls button:disabled { background: #94a3b8; cursor: not-allowed; }
+    .playback-controls select { padding: 5px 8px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; background: #ffffff; }
+    .playback-controls input[type="range"] { flex: 1; min-width: 180px; cursor: pointer; }
+    .playback-readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; font-size: 13px; }
+    .readout-item { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; }
+    .readout-label { font-size: 11px; color: #64748b; text-transform: uppercase; }
+    .readout-value { font-weight: 600; margin-top: 2px; }
+    .table-wrap { overflow-x: auto; }
+    .alert-banner { padding: 10px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; margin-bottom: 16px; border: 1px solid transparent; }
+    .alert-clear { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
+    .alert-active { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+    .gauge-panel { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; }
+    .gauge-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font-size: 13px; }
+    .gauge-track { width: 100%; height: 14px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .gauge-fill { height: 100%; transition: width 0.2s ease, background-color 0.2s ease; }
+    .gauge-scale { display: flex; justify-content: space-between; font-size: 11px; color: #64748b; margin-top: 4px; }
+    .section-title { font-size: 15px; font-weight: 700; margin: 18px 0 8px 0; color: #1e293b; }
+    tr.active-row { background: #eff6ff; }
+    @media (max-width: 600px) {
+      body { margin: 10px; }
+      .container { padding: 14px; }
+      .cards, .playback-readout { grid-template-columns: 1fr; }
+      .playback-controls input[type="range"] { flex: 1 1 100%; min-width: 0; }
+      .fleet-count { margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Offline Vehicle Route &amp; Playback Dashboard</h1>
+    <p class="subtitle">Offline Playback of Recorded/Simulated Telemetry (Not Live Tracking; No Physical Hardware)</p>
+
+    <div class="fleet-bar" id="fleet-bar">
+      <label for="vehicle-select">Vehicle:</label>
+      <select id="vehicle-select" aria-label="Select vehicle">
+        <option value="VEH-001" selected>VEH-001 (24 pts)</option>
+      </select>
+      <span class="fleet-count" id="fleet-count">1 vehicle(s) in recording</span>
+    </div>
+
+    <div class="alert-banner alert-clear" id="alert-banner" role="status">No active alerts for VEH-001 (evaluated at 2026-12-20 15:20:07 UTC).</div>
+
+    <div class="gauge-panel" id="speed-gauge" aria-label="Speed gauge">
+      <div class="gauge-header">
+        <span style="font-weight:600;color:#334155;">Playback Speed Gauge (Offline Simulated)</span>
+        <span id="gauge-speed-value" style="font-weight:700;color:#2563eb;">36.70 km/h</span>
+      </div>
+      <div class="gauge-track">
+        <div id="gauge-fill" class="gauge-fill" style="width:30.6%;background-color:#2563eb;"></div>
+      </div>
+      <div class="gauge-scale">
+        <span>0 km/h</span>
+        <span>Overspeed limit: 80 km/h</span>
+        <span>120+ km/h</span>
+      </div>
+    </div>
+
+    <div class="cards">
+      <div class="card"><div class="card-label">Vehicle ID</div><div class="card-value" id="card-vehicle-id">VEH-001</div></div>
+      <div class="card"><div class="card-label">Route Points</div><div class="card-value" id="card-route-points">24</div></div>
+      <div class="card"><div class="card-label">Max Speed</div><div class="card-value" id="card-max-speed">37.96 km/h</div></div>
+      <div class="card"><div class="card-label">Engine States</div><div class="card-value" id="card-engine-states">16 UNLOCKED / 8 LOCKED</div></div>
+      <div class="card"><div class="card-label">Start Time</div><div class="card-value" id="card-start-time">2026-12-20 14:32:39 UTC</div></div>
+      <div class="card"><div class="card-label">End Time</div><div class="card-value" id="card-end-time">2026-12-20 15:20:07 UTC</div></div>
+    </div>
+
+    <div class="svg-wrap">
+      <svg viewBox="0 0 800 440" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Simulated vehicle route SVG">
+        <rect x="0" y="0" width="800" height="440" fill="#f8fafc" />
+        <rect x="56" y="56" width="688" height="328" fill="#ffffff" stroke="#cbd5e1" stroke-width="1" />
+        <text id="svg-bounds-label" x="56" y="28" font-size="12" fill="#475569">Lat range: 12.971670 to 12.972195 | Lon range: 77.594661 to 77.595007</text>
+        <polyline id="route-polyline" fill="none" stroke="#2563eb" stroke-width="2.5" points="56.0,384.0 163.38,340.89 282.68,295.91 394.03,247.18 394.03,247.18 394.03,247.18 394.03,247.18 394.03,247.18 487.49,199.7 576.97,152.84 654.52,106.61 744.0,56.0 56.0,384.0 163.38,340.89 282.68,295.91 394.03,247.18 394.03,247.18 394.03,247.18 394.03,247.18 394.03,247.18 487.49,199.7 576.97,152.84 654.52,106.61 744.0,56.0" />
+        <g id="route-points-layer"><circle cx="56.0" cy="384.0" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#1 | 2026-12-20 14:32:39 UTC | (12.971670, 77.594661) | 36.70 km/h | UNLOCKED</title></circle><circle cx="163.38" cy="340.89" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#2 | 2026-12-20 14:32:40 UTC | (12.971739, 77.594715) | 34.88 km/h | UNLOCKED</title></circle><circle cx="282.68" cy="295.91" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#3 | 2026-12-20 14:32:41 UTC | (12.971811, 77.594775) | 37.18 km/h | UNLOCKED</title></circle><circle cx="394.03" cy="247.18" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#4 | 2026-12-20 14:32:42 UTC | (12.971889, 77.594831) | 37.96 km/h | UNLOCKED</title></circle><circle cx="394.03" cy="247.18" r="5.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"><title>#5 | 2026-12-20 14:32:43 UTC | (12.971889, 77.594831) | 0.00 km/h | LOCKED</title></circle><circle cx="394.03" cy="247.18" r="5.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"><title>#6 | 2026-12-20 14:32:44 UTC | (12.971889, 77.594831) | 0.00 km/h | LOCKED</title></circle><circle cx="394.03" cy="247.18" r="5.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"><title>#7 | 2026-12-20 14:32:45 UTC | (12.971889, 77.594831) | 0.00 km/h | LOCKED</title></circle><circle cx="394.03" cy="247.18" r="5.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"><title>#8 | 2026-12-20 14:32:46 UTC | (12.971889, 77.594831) | 0.00 km/h | LOCKED</title></circle><circle cx="487.49" cy="199.7" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#9 | 2026-12-20 14:32:47 UTC | (12.971965, 77.594878) | 35.61 km/h | UNLOCKED</title></circle><circle cx="576.97" cy="152.84" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#10 | 2026-12-20 14:32:48 UTC | (12.972040, 77.594923) | 34.59 km/h | UNLOCKED</title></circle><circle cx="654.52" cy="106.61" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#11 | 2026-12-20 14:32:49 UTC | (12.972114, 77.594962) | 33.63 km/h | UNLOCKED</title></circle><circle cx="744.0" cy="56.0" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#12 | 2026-12-20 14:32:50 UTC | (12.972195, 77.595007) | 36.75 km/h | UNLOCKED</title></circle><circle cx="56.0" cy="384.0" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#13 | 2026-12-20 15:19:56 UTC | (12.971670, 77.594661) | 36.70 km/h | UNLOCKED</title></circle><circle cx="163.38" cy="340.89" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#14 | 2026-12-20 15:19:57 UTC | (12.971739, 77.594715) | 34.88 km/h | UNLOCKED</title></circle><circle cx="282.68" cy="295.91" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#15 | 2026-12-20 15:19:58 UTC | (12.971811, 77.594775) | 37.18 km/h | UNLOCKED</title></circle><circle cx="394.03" cy="247.18" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#16 | 2026-12-20 15:19:59 UTC | (12.971889, 77.594831) | 37.96 km/h | UNLOCKED</title></circle><circle cx="394.03" cy="247.18" r="5.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"><title>#17 | 2026-12-20 15:20:00 UTC | (12.971889, 77.594831) | 0.00 km/h | LOCKED</title></circle><circle cx="394.03" cy="247.18" r="5.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"><title>#18 | 2026-12-20 15:20:01 UTC | (12.971889, 77.594831) | 0.00 km/h | LOCKED</title></circle><circle cx="394.03" cy="247.18" r="5.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"><title>#19 | 2026-12-20 15:20:02 UTC | (12.971889, 77.594831) | 0.00 km/h | LOCKED</title></circle><circle cx="394.03" cy="247.18" r="5.5" fill="#dc2626" stroke="#ffffff" stroke-width="1.5"><title>#20 | 2026-12-20 15:20:03 UTC | (12.971889, 77.594831) | 0.00 km/h | LOCKED</title></circle><circle cx="487.49" cy="199.7" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#21 | 2026-12-20 15:20:04 UTC | (12.971965, 77.594878) | 35.61 km/h | UNLOCKED</title></circle><circle cx="576.97" cy="152.84" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#22 | 2026-12-20 15:20:05 UTC | (12.972040, 77.594923) | 34.59 km/h | UNLOCKED</title></circle><circle cx="654.52" cy="106.61" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#23 | 2026-12-20 15:20:06 UTC | (12.972114, 77.594962) | 33.63 km/h | UNLOCKED</title></circle><circle cx="744.0" cy="56.0" r="5.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"><title>#24 | 2026-12-20 15:20:07 UTC | (12.972195, 77.595007) | 36.75 km/h | UNLOCKED</title></circle></g>
+        <circle id="start-marker-circle" cx="56.0" cy="384.0" r="9" fill="none" stroke="#0f172a" stroke-width="2" />
+        <text id="start-marker-label" x="68.0" y="376.0" font-size="12" font-weight="700" fill="#0f172a">START</text>
+        <circle id="end-marker-circle" cx="744.0" cy="56.0" r="9" fill="none" stroke="#7c3aed" stroke-width="2" stroke-dasharray="3,2" />
+        <text id="end-marker-label" x="756.0" y="70.0" font-size="12" font-weight="700" fill="#7c3aed">END</text>
+        <circle id="vehicle-marker" cx="56.0" cy="384.0" r="8" fill="#16a34a" stroke="#1d4ed8" stroke-width="3" />
+      </svg>
+    </div>
+
+    <div class="playback-panel" aria-label="Interactive route playback">
+      <div class="playback-controls">
+        <button id="btn-play" type="button">Play</button>
+        <button id="btn-pause" type="button" class="secondary">Pause</button>
+        <button id="btn-reset" type="button" class="secondary">Reset</button>
+        <label for="speed-select" style="font-size:13px;color:#334155;">Speed:</label>
+        <select id="speed-select" aria-label="Playback speed">
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option>
+          <option value="2">2×</option>
+        </select>
+        <input id="timeline-slider" type="range" min="0" max="23" value="0" aria-label="Timeline slider" />
+        <span id="step-counter" style="font-size:13px;font-weight:600;color:#334155;">1 / 24</span>
+      </div>
+      <div class="playback-readout">
+        <div class="readout-item"><div class="readout-label">Selected Timestamp</div><div class="readout-value" id="pb-timestamp">2026-12-20 14:32:39 UTC</div></div>
+        <div class="readout-item"><div class="readout-label">Coordinates</div><div class="readout-value" id="pb-coords">12.971670, 77.594661</div></div>
+        <div class="readout-item"><div class="readout-label">Speed</div><div class="readout-value" id="pb-speed">36.70 km/h</div></div>
+        <div class="readout-item"><div class="readout-label">Simulated Engine State</div><div class="readout-value"><span id="pb-engine" class="badge badge-unlocked">UNLOCKED</span></div></div>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span><span class="dot" style="background:#16a34a;"></span>UNLOCKED point</span>
+      <span><span class="dot" style="background:#dc2626;"></span>LOCKED point (simulated)</span>
+      <span><span class="dot" style="border:2px solid #0f172a;background:transparent;"></span>START marker</span>
+      <span><span class="dot" style="border:2px dashed #7c3aed;background:transparent;"></span>END marker</span>
+    </div>
+
+    <div class="section-title">Latest Telemetry &amp; Simulated Lock Status Per Vehicle</div>
+    <div class="table-wrap" style="margin-bottom: 18px;">
+      <table id="fleet-latest-table">
+        <thead>
+          <tr>
+            <th>Vehicle ID</th>
+            <th>Latest Timestamp (UTC)</th>
+            <th>Latest Coordinates</th>
+            <th>Latest Speed</th>
+            <th>Simulated Lock Status</th>
+            <th>Active Alerts</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>VEH-001</td><td>2026-12-20 15:20:07 UTC</td><td>12.972195, 77.595007</td><td>36.75 km/h</td><td><span class="badge badge-unlocked">UNLOCKED (Simulated)</span></td><td>Clear</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="section-title">Selected Vehicle Route History</div>
+    <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Vehicle ID</th>
+          <th>Timestamp (UTC)</th>
+          <th>Latitude</th>
+          <th>Longitude</th>
+          <th>Speed (km/h)</th>
+          <th>Engine State (Simulated)</th>
+        </tr>
+      </thead>
+      <tbody id="telemetry-tbody">
+        <tr data-step-index="0"><td>1</td><td>VEH-001</td><td>2026-12-20 14:32:39 UTC</td><td>12.971670</td><td>77.594661</td><td>36.70</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="1"><td>2</td><td>VEH-001</td><td>2026-12-20 14:32:40 UTC</td><td>12.971739</td><td>77.594715</td><td>34.88</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="2"><td>3</td><td>VEH-001</td><td>2026-12-20 14:32:41 UTC</td><td>12.971811</td><td>77.594775</td><td>37.18</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="3"><td>4</td><td>VEH-001</td><td>2026-12-20 14:32:42 UTC</td><td>12.971889</td><td>77.594831</td><td>37.96</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="4"><td>5</td><td>VEH-001</td><td>2026-12-20 14:32:43 UTC</td><td>12.971889</td><td>77.594831</td><td>0.00</td><td><span class="badge badge-locked">LOCKED</span></td></tr><tr data-step-index="5"><td>6</td><td>VEH-001</td><td>2026-12-20 14:32:44 UTC</td><td>12.971889</td><td>77.594831</td><td>0.00</td><td><span class="badge badge-locked">LOCKED</span></td></tr><tr data-step-index="6"><td>7</td><td>VEH-001</td><td>2026-12-20 14:32:45 UTC</td><td>12.971889</td><td>77.594831</td><td>0.00</td><td><span class="badge badge-locked">LOCKED</span></td></tr><tr data-step-index="7"><td>8</td><td>VEH-001</td><td>2026-12-20 14:32:46 UTC</td><td>12.971889</td><td>77.594831</td><td>0.00</td><td><span class="badge badge-locked">LOCKED</span></td></tr><tr data-step-index="8"><td>9</td><td>VEH-001</td><td>2026-12-20 14:32:47 UTC</td><td>12.971965</td><td>77.594878</td><td>35.61</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="9"><td>10</td><td>VEH-001</td><td>2026-12-20 14:32:48 UTC</td><td>12.972040</td><td>77.594923</td><td>34.59</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="10"><td>11</td><td>VEH-001</td><td>2026-12-20 14:32:49 UTC</td><td>12.972114</td><td>77.594962</td><td>33.63</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="11"><td>12</td><td>VEH-001</td><td>2026-12-20 14:32:50 UTC</td><td>12.972195</td><td>77.595007</td><td>36.75</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="12"><td>13</td><td>VEH-001</td><td>2026-12-20 15:19:56 UTC</td><td>12.971670</td><td>77.594661</td><td>36.70</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="13"><td>14</td><td>VEH-001</td><td>2026-12-20 15:19:57 UTC</td><td>12.971739</td><td>77.594715</td><td>34.88</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="14"><td>15</td><td>VEH-001</td><td>2026-12-20 15:19:58 UTC</td><td>12.971811</td><td>77.594775</td><td>37.18</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="15"><td>16</td><td>VEH-001</td><td>2026-12-20 15:19:59 UTC</td><td>12.971889</td><td>77.594831</td><td>37.96</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="16"><td>17</td><td>VEH-001</td><td>2026-12-20 15:20:00 UTC</td><td>12.971889</td><td>77.594831</td><td>0.00</td><td><span class="badge badge-locked">LOCKED</span></td></tr><tr data-step-index="17"><td>18</td><td>VEH-001</td><td>2026-12-20 15:20:01 UTC</td><td>12.971889</td><td>77.594831</td><td>0.00</td><td><span class="badge badge-locked">LOCKED</span></td></tr><tr data-step-index="18"><td>19</td><td>VEH-001</td><td>2026-12-20 15:20:02 UTC</td><td>12.971889</td><td>77.594831</td><td>0.00</td><td><span class="badge badge-locked">LOCKED</span></td></tr><tr data-step-index="19"><td>20</td><td>VEH-001</td><td>2026-12-20 15:20:03 UTC</td><td>12.971889</td><td>77.594831</td><td>0.00</td><td><span class="badge badge-locked">LOCKED</span></td></tr><tr data-step-index="20"><td>21</td><td>VEH-001</td><td>2026-12-20 15:20:04 UTC</td><td>12.971965</td><td>77.594878</td><td>35.61</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="21"><td>22</td><td>VEH-001</td><td>2026-12-20 15:20:05 UTC</td><td>12.972040</td><td>77.594923</td><td>34.59</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="22"><td>23</td><td>VEH-001</td><td>2026-12-20 15:20:06 UTC</td><td>12.972114</td><td>77.594962</td><td>33.63</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr><tr data-step-index="23"><td>24</td><td>VEH-001</td><td>2026-12-20 15:20:07 UTC</td><td>12.972195</td><td>77.595007</td><td>36.75</td><td><span class="badge badge-unlocked">UNLOCKED</span></td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const FLEET_DATA = {"VEH-001": {"vehicleId": "VEH-001", "boundsText": "Lat range: 12.971670 to 12.972195 | Lon range: 77.594661 to 77.595007", "polylinePoints": "56.0,384.0 163.38,340.89 282.68,295.91 394.03,247.18 394.03,247.18 394.03,247.18 394.03,247.18 394.03,247.18 487.49,199.7 576.97,152.84 654.52,106.61 744.0,56.0 56.0,384.0 163.38,340.89 282.68,295.91 394.03,247.18 394.03,247.18 394.03,247.18 394.03,247.18 394.03,247.18 487.49,199.7 576.97,152.84 654.52,106.61 744.0,56.0", "startX": 56.0, "startY": 384.0, "endX": 744.0, "endY": 56.0, "routePoints": 24, "maxSpeed": "37.96 km/h", "overspeedLimit": 80.0, "engineStatesSummary": "16 UNLOCKED / 8 LOCKED", "startTime": "2026-12-20 14:32:39 UTC", "endTime": "2026-12-20 15:20:07 UTC", "latestTimestamp": "2026-12-20 15:20:07 UTC", "latestCoords": "12.972195, 77.595007", "latestSpeed": "36.75 km/h", "latestEngineState": "UNLOCKED", "alertEvalTime": "2026-12-20 15:20:07 UTC", "alerts": [], "points": [{"index": 1, "vehicleId": "VEH-001", "x": 56.0, "y": 384.0, "timestamp": "2026-12-20 14:32:39 UTC", "latitude": "12.971670", "longitude": "77.594661", "speedNum": "36.70", "speedVal": 36.7, "speed": "36.70 km/h", "engineState": "UNLOCKED"}, {"index": 2, "vehicleId": "VEH-001", "x": 163.38, "y": 340.89, "timestamp": "2026-12-20 14:32:40 UTC", "latitude": "12.971739", "longitude": "77.594715", "speedNum": "34.88", "speedVal": 34.88, "speed": "34.88 km/h", "engineState": "UNLOCKED"}, {"index": 3, "vehicleId": "VEH-001", "x": 282.68, "y": 295.91, "timestamp": "2026-12-20 14:32:41 UTC", "latitude": "12.971811", "longitude": "77.594775", "speedNum": "37.18", "speedVal": 37.18, "speed": "37.18 km/h", "engineState": "UNLOCKED"}, {"index": 4, "vehicleId": "VEH-001", "x": 394.03, "y": 247.18, "timestamp": "2026-12-20 14:32:42 UTC", "latitude": "12.971889", "longitude": "77.594831", "speedNum": "37.96", "speedVal": 37.96, "speed": "37.96 km/h", "engineState": "UNLOCKED"}, {"index": 5, "vehicleId": "VEH-001", "x": 394.03, "y": 247.18, "timestamp": "2026-12-20 14:32:43 UTC", "latitude": "12.971889", "longitude": "77.594831", "speedNum": "0.00", "speedVal": 0.0, "speed": "0.00 km/h", "engineState": "LOCKED"}, {"index": 6, "vehicleId": "VEH-001", "x": 394.03, "y": 247.18, "timestamp": "2026-12-20 14:32:44 UTC", "latitude": "12.971889", "longitude": "77.594831", "speedNum": "0.00", "speedVal": 0.0, "speed": "0.00 km/h", "engineState": "LOCKED"}, {"index": 7, "vehicleId": "VEH-001", "x": 394.03, "y": 247.18, "timestamp": "2026-12-20 14:32:45 UTC", "latitude": "12.971889", "longitude": "77.594831", "speedNum": "0.00", "speedVal": 0.0, "speed": "0.00 km/h", "engineState": "LOCKED"}, {"index": 8, "vehicleId": "VEH-001", "x": 394.03, "y": 247.18, "timestamp": "2026-12-20 14:32:46 UTC", "latitude": "12.971889", "longitude": "77.594831", "speedNum": "0.00", "speedVal": 0.0, "speed": "0.00 km/h", "engineState": "LOCKED"}, {"index": 9, "vehicleId": "VEH-001", "x": 487.49, "y": 199.7, "timestamp": "2026-12-20 14:32:47 UTC", "latitude": "12.971965", "longitude": "77.594878", "speedNum": "35.61", "speedVal": 35.61, "speed": "35.61 km/h", "engineState": "UNLOCKED"}, {"index": 10, "vehicleId": "VEH-001", "x": 576.97, "y": 152.84, "timestamp": "2026-12-20 14:32:48 UTC", "latitude": "12.972040", "longitude": "77.594923", "speedNum": "34.59", "speedVal": 34.59, "speed": "34.59 km/h", "engineState": "UNLOCKED"}, {"index": 11, "vehicleId": "VEH-001", "x": 654.52, "y": 106.61, "timestamp": "2026-12-20 14:32:49 UTC", "latitude": "12.972114", "longitude": "77.594962", "speedNum": "33.63", "speedVal": 33.63, "speed": "33.63 km/h", "engineState": "UNLOCKED"}, {"index": 12, "vehicleId": "VEH-001", "x": 744.0, "y": 56.0, "timestamp": "2026-12-20 14:32:50 UTC", "latitude": "12.972195", "longitude": "77.595007", "speedNum": "36.75", "speedVal": 36.75, "speed": "36.75 km/h", "engineState": "UNLOCKED"}, {"index": 13, "vehicleId": "VEH-001", "x": 56.0, "y": 384.0, "timestamp": "2026-12-20 15:19:56 UTC", "latitude": "12.971670", "longitude": "77.594661", "speedNum": "36.70", "speedVal": 36.7, "speed": "36.70 km/h", "engineState": "UNLOCKED"}, {"index": 14, "vehicleId": "VEH-001", "x": 163.38, "y": 340.89, "timestamp": "2026-12-20 15:19:57 UTC", "latitude": "12.971739", "longitude": "77.594715", "speedNum": "34.88", "speedVal": 34.88, "speed": "34.88 km/h", "engineState": "UNLOCKED"}, {"index": 15, "vehicleId": "VEH-001", "x": 282.68, "y": 295.91, "timestamp": "2026-12-20 15:19:58 UTC", "latitude": "12.971811", "longitude": "77.594775", "speedNum": "37.18", "speedVal": 37.18, "speed": "37.18 km/h", "engineState": "UNLOCKED"}, {"index": 16, "vehicleId": "VEH-001", "x": 394.03, "y": 247.18, "timestamp": "2026-12-20 15:19:59 UTC", "latitude": "12.971889", "longitude": "77.594831", "speedNum": "37.96", "speedVal": 37.96, "speed": "37.96 km/h", "engineState": "UNLOCKED"}, {"index": 17, "vehicleId": "VEH-001", "x": 394.03, "y": 247.18, "timestamp": "2026-12-20 15:20:00 UTC", "latitude": "12.971889", "longitude": "77.594831", "speedNum": "0.00", "speedVal": 0.0, "speed": "0.00 km/h", "engineState": "LOCKED"}, {"index": 18, "vehicleId": "VEH-001", "x": 394.03, "y": 247.18, "timestamp": "2026-12-20 15:20:01 UTC", "latitude": "12.971889", "longitude": "77.594831", "speedNum": "0.00", "speedVal": 0.0, "speed": "0.00 km/h", "engineState": "LOCKED"}, {"index": 19, "vehicleId": "VEH-001", "x": 394.03, "y": 247.18, "timestamp": "2026-12-20 15:20:02 UTC", "latitude": "12.971889", "longitude": "77.594831", "speedNum": "0.00", "speedVal": 0.0, "speed": "0.00 km/h", "engineState": "LOCKED"}, {"index": 20, "vehicleId": "VEH-001", "x": 394.03, "y": 247.18, "timestamp": "2026-12-20 15:20:03 UTC", "latitude": "12.971889", "longitude": "77.594831", "speedNum": "0.00", "speedVal": 0.0, "speed": "0.00 km/h", "engineState": "LOCKED"}, {"index": 21, "vehicleId": "VEH-001", "x": 487.49, "y": 199.7, "timestamp": "2026-12-20 15:20:04 UTC", "latitude": "12.971965", "longitude": "77.594878", "speedNum": "35.61", "speedVal": 35.61, "speed": "35.61 km/h", "engineState": "UNLOCKED"}, {"index": 22, "vehicleId": "VEH-001", "x": 576.97, "y": 152.84, "timestamp": "2026-12-20 15:20:05 UTC", "latitude": "12.972040", "longitude": "77.594923", "speedNum": "34.59", "speedVal": 34.59, "speed": "34.59 km/h", "engineState": "UNLOCKED"}, {"index": 23, "vehicleId": "VEH-001", "x": 654.52, "y": 106.61, "timestamp": "2026-12-20 15:20:06 UTC", "latitude": "12.972114", "longitude": "77.594962", "speedNum": "33.63", "speedVal": 33.63, "speed": "33.63 km/h", "engineState": "UNLOCKED"}, {"index": 24, "vehicleId": "VEH-001", "x": 744.0, "y": 56.0, "timestamp": "2026-12-20 15:20:07 UTC", "latitude": "12.972195", "longitude": "77.595007", "speedNum": "36.75", "speedVal": 36.75, "speed": "36.75 km/h", "engineState": "UNLOCKED"}]}};
+      const VEHICLE_ORDER = ["VEH-001"];
+
+      const vehicleSelect = document.getElementById("vehicle-select");
+      const cardVehicleId = document.getElementById("card-vehicle-id");
+      const cardRoutePoints = document.getElementById("card-route-points");
+      const cardMaxSpeed = document.getElementById("card-max-speed");
+      const cardEngineStates = document.getElementById("card-engine-states");
+      const cardStartTime = document.getElementById("card-start-time");
+      const cardEndTime = document.getElementById("card-end-time");
+
+      const svgBoundsLabel = document.getElementById("svg-bounds-label");
+      const routePolyline = document.getElementById("route-polyline");
+      const routePointsLayer = document.getElementById("route-points-layer");
+      const startMarkerCircle = document.getElementById("start-marker-circle");
+      const startMarkerLabel = document.getElementById("start-marker-label");
+      const endMarkerCircle = document.getElementById("end-marker-circle");
+      const endMarkerLabel = document.getElementById("end-marker-label");
+      const telemetryTbody = document.getElementById("telemetry-tbody");
+
+      const marker = document.getElementById("vehicle-marker");
+      const btnPlay = document.getElementById("btn-play");
+      const btnPause = document.getElementById("btn-pause");
+      const btnReset = document.getElementById("btn-reset");
+      const speedSelect = document.getElementById("speed-select");
+      const slider = document.getElementById("timeline-slider");
+      const stepCounter = document.getElementById("step-counter");
+      const pbTimestamp = document.getElementById("pb-timestamp");
+      const pbCoords = document.getElementById("pb-coords");
+      const pbSpeed = document.getElementById("pb-speed");
+      const pbEngine = document.getElementById("pb-engine");
+      const alertBanner = document.getElementById("alert-banner");
+      const gaugeSpeedValue = document.getElementById("gauge-speed-value");
+      const gaugeFill = document.getElementById("gauge-fill");
+
+      let activePoints = [];
+      let activeOverspeedLimit = 80.0;
+      let rows = [];
+      let currentIndex = 0;
+      let timerId = null;
+
+      function stopPlayback() {
+        if (timerId !== null) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+      }
+
+      function selectPoint(index) {
+        if (!activePoints.length) return;
+        const clamped = Math.max(0, Math.min(activePoints.length - 1, index));
+        currentIndex = clamped;
+        const pt = activePoints[clamped];
+
+        marker.setAttribute("cx", String(pt.x));
+        marker.setAttribute("cy", String(pt.y));
+        marker.setAttribute("fill", pt.engineState === "LOCKED" ? "#dc2626" : "#16a34a");
+
+        slider.value = String(clamped);
+        stepCounter.textContent = pt.index + " / " + activePoints.length;
+        pbTimestamp.textContent = pt.timestamp;
+        pbCoords.textContent = pt.latitude + ", " + pt.longitude;
+        pbSpeed.textContent = pt.speed;
+        pbEngine.textContent = pt.engineState;
+        pbEngine.className = "badge " + (pt.engineState === "LOCKED" ? "badge-locked" : "badge-unlocked");
+
+        if (gaugeSpeedValue && gaugeFill) {
+          const spd = Number(pt.speedVal) || 0;
+          const pct = Math.min(100, Math.max(0, (spd / 120) * 100));
+          const gColor = spd > activeOverspeedLimit ? "#dc2626" : "#2563eb";
+          gaugeSpeedValue.textContent = pt.speed;
+          gaugeSpeedValue.style.color = gColor;
+          gaugeFill.style.width = pct.toFixed(1) + "%";
+          gaugeFill.style.backgroundColor = gColor;
+        }
+
+        rows.forEach((row, idx) => {
+          row.classList.toggle("active-row", idx === clamped);
+        });
+      }
+
+      function renderVehicleScene(data) {
+        cardVehicleId.textContent = data.vehicleId;
+        cardRoutePoints.textContent = String(data.routePoints);
+        cardMaxSpeed.textContent = data.maxSpeed;
+        cardEngineStates.textContent = data.engineStatesSummary;
+        cardStartTime.textContent = data.startTime;
+        cardEndTime.textContent = data.endTime;
+
+        svgBoundsLabel.textContent = data.boundsText;
+        routePolyline.setAttribute("points", data.polylinePoints);
+
+        startMarkerCircle.setAttribute("cx", String(data.startX));
+        startMarkerCircle.setAttribute("cy", String(data.startY));
+        startMarkerLabel.setAttribute("x", String(Number(data.startX) + 12));
+        startMarkerLabel.setAttribute("y", String(Number(data.startY) - 8));
+
+        endMarkerCircle.setAttribute("cx", String(data.endX));
+        endMarkerCircle.setAttribute("cy", String(data.endY));
+        endMarkerLabel.setAttribute("x", String(Number(data.endX) + 12));
+        endMarkerLabel.setAttribute("y", String(Number(data.endY) + 14));
+
+        if (typeof document.createElementNS === "function") {
+          routePointsLayer.innerHTML = "";
+          data.points.forEach((pt) => {
+            const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+            c.setAttribute("cx", String(pt.x));
+            c.setAttribute("cy", String(pt.y));
+            c.setAttribute("r", "5.5");
+            c.setAttribute("fill", pt.engineState === "LOCKED" ? "#dc2626" : "#16a34a");
+            c.setAttribute("stroke", "#ffffff");
+            c.setAttribute("stroke-width", "1.5");
+            const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+            title.textContent = "#" + pt.index + " | " + pt.timestamp + " | (" + pt.latitude + ", " + pt.longitude + ") | " + pt.speed + " | " + pt.engineState;
+            c.appendChild(title);
+            routePointsLayer.appendChild(c);
+          });
+        }
+
+        if (typeof document.createElement === "function") {
+          telemetryTbody.innerHTML = "";
+          rows = data.points.map((pt, idx) => {
+            const tr = document.createElement("tr");
+            tr.setAttribute("data-step-index", String(idx));
+            const vals = [String(pt.index), pt.vehicleId, pt.timestamp, pt.latitude, pt.longitude, pt.speedNum];
+            vals.forEach((val) => {
+              const td = document.createElement("td");
+              td.textContent = val;
+              tr.appendChild(td);
+            });
+            const stateTd = document.createElement("td");
+            const badge = document.createElement("span");
+            badge.className = "badge " + (pt.engineState === "LOCKED" ? "badge-locked" : "badge-unlocked");
+            badge.textContent = pt.engineState;
+            stateTd.appendChild(badge);
+            tr.appendChild(stateTd);
+            telemetryTbody.appendChild(tr);
+            return tr;
+          });
+        } else {
+          rows = Array.from(document.querySelectorAll("tbody tr[data-step-index]"));
+        }
+      }
+
+      function selectVehicle(vehicleId) {
+        stopPlayback();
+        const data = FLEET_DATA[vehicleId] || FLEET_DATA[VEHICLE_ORDER[0]];
+        if (!data) return;
+        vehicleSelect.value = data.vehicleId;
+        activePoints = data.points || [];
+        activeOverspeedLimit = Number(data.overspeedLimit) || 80.0;
+
+        if (alertBanner) {
+          const alerts = data.alerts || [];
+          const evalAt = data.alertEvalTime || "";
+          if (alerts.length > 0) {
+            alertBanner.className = "alert-banner alert-active";
+            alertBanner.textContent = alerts.map((a) => "[" + a.type + "] " + a.message).join(" | ") + " (evaluated at " + evalAt + ")";
+          } else {
+            alertBanner.className = "alert-banner alert-clear";
+            alertBanner.textContent = "No active alerts for " + data.vehicleId + " (evaluated at " + evalAt + ").";
+          }
+        }
+
+        renderVehicleScene(data);
+        slider.min = "0";
+        slider.max = String(Math.max(0, activePoints.length - 1));
+        slider.disabled = activePoints.length <= 1;
+        selectPoint(0);
+      }
+
+      function startPlayback() {
+        stopPlayback();
+        if (activePoints.length <= 1) {
+          selectPoint(0);
+          return;
+        }
+        if (currentIndex >= activePoints.length - 1) {
+          selectPoint(0);
+        }
+        const speedMultiplier = parseFloat(speedSelect.value) || 1;
+        const delayMs = Math.max(100, Math.round(800 / speedMultiplier));
+        timerId = setInterval(() => {
+          if (currentIndex >= activePoints.length - 1) {
+            stopPlayback();
+            return;
+          }
+          selectPoint(currentIndex + 1);
+        }, delayMs);
+      }
+
+      vehicleSelect.addEventListener("change", () => {
+        selectVehicle(vehicleSelect.value);
+      });
+      btnPlay.addEventListener("click", startPlayback);
+      btnPause.addEventListener("click", stopPlayback);
+      btnReset.addEventListener("click", () => {
+        stopPlayback();
+        selectPoint(0);
+      });
+      speedSelect.addEventListener("change", () => {
+        if (timerId !== null) {
+          startPlayback();
+        }
+      });
+      slider.addEventListener("input", () => {
+        stopPlayback();
+        selectPoint(parseInt(slider.value, 10) || 0);
+      });
+
+      selectVehicle(VEHICLE_ORDER[0]);
+    })();
+  </script>
+</body>
+</html>

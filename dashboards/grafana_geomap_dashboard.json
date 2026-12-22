@@ -1,0 +1,75 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Recorded Vehicle Route (Geomap)",
+      "type": "geomap",
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 0 },
+      "datasource": { "type": "influxdb", "uid": "${DS_INFLUXDB}" },
+      "options": {
+        "basemap": { "type": "default" },
+        "controls": { "showZoom": true, "mouseWheelZoom": true },
+        "layers": [
+          {
+            "name": "Vehicle Route Points",
+            "type": "markers",
+            "location": { "mode": "coords", "latitude": "latitude", "longitude": "longitude" },
+            "config": {
+              "size": { "fixed": 6 },
+              "color": { "field": "speed_kmh" }
+            }
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"vehicle_telemetry\" and r.vehicle_id == \"${vehicle_id}\")\n  |> pivot(rowKey:[\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Speed Over Time (km/h)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 16, "x": 0, "y": 12 },
+      "datasource": { "type": "influxdb", "uid": "${DS_INFLUXDB}" },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"vehicle_telemetry\" and r.vehicle_id == \"${vehicle_id}\" and r._field == \"speed_kmh\")"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Simulated Engine State",
+      "type": "stat",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 12 },
+      "datasource": { "type": "influxdb", "uid": "${DS_INFLUXDB}" },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"${bucket}\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"vehicle_telemetry\" and r.vehicle_id == \"${vehicle_id}\" and r._field == \"engine_state\")\n  |> last()"
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["telematics", "vehicle-monitoring", "simulated"],
+  "templating": {
+    "list": [
+      { "name": "DS_INFLUXDB", "type": "datasource", "query": "influxdb" },
+      { "name": "bucket", "type": "textbox", "query": "telematics" },
+      { "name": "vehicle_id", "type": "textbox", "query": "VEH-001" }
+    ]
+  },
+  "title": "Vehicle Telematics Route History & Analytics (InfluxDB v2.x)",
+  "version": 1
+}
