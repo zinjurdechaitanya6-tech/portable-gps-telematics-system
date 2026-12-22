@@ -66,16 +66,11 @@ flowchart LR
 
 ## Screenshots
 
-Place project screenshots inside the [`images/`](./images) directory using the filenames below to display them automatically on GitHub:
+### Live GPS Monitoring Dashboard (Chhatrapati Sambhajinagar)
+![Live GPS Monitoring Dashboard](images/Dashboard%201.png)
 
-### Live GPS Dashboard
-![Live GPS Dashboard](images/live_dashboard.png)
-
-### Fleet Route Playback (OpenStreetMap & Offline Fallback)
-![Fleet Route Playback](images/fleet_playback.png)
-
-### Terminal Telemetry & Alert Console
-![Terminal Telemetry Console](images/console_dashboard.png)
+### OpenStreetMap Route & Nearby Police Stations View
+![OpenStreetMap Route and Nearby Police Stations](images/Dashboard%202.png)
 
 ---
 
